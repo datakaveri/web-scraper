@@ -62,7 +62,3 @@ API keys are optional and go in `keys.env`, which the setup creates. Do not comm
 
 - robots.txt is followed by default. Some sites block automated access.
 - Check a site's terms of use before scraping it.
-
----
-
-Developed at the Indian Institute of Science (IISc), Bengaluru.
