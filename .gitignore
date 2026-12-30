@@ -1,0 +1,8 @@
+# never commit these: keys, logins, sessions, environments, results
+keys.env
+logins.vault
+logins.seeded
+envs/
+output/
+__pycache__/
+*.pyc

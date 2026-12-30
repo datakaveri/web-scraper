@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arachne</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</svg>
+<header>
+  <a class="brand" id="home" href="#new"><img class="rslogo" src="RS.png" alt="RS logo">
+    <span class="name"><b>Arachne</b><span>scraping pipeline</span></span></a>
+  <nav class="nav" id="nav">
+    <button data-view="new" class="on">New run</button>
+    <button data-view="live">Live run <span class="live-dot hidden" id="livedot"></span></button>
+    <button data-view="history">History <span class="count" id="histcount"></span></button>
+  </nav>
+  <button type="button" class="parbtn" id="parBtn" title="Links at the same time"><svg class="ic"><use href="#i-gear"/></svg><span>Links at once: <b id="parVal">1</b></span></button>
+</header>
+
+<dialog id="blkdlg">
+  <div class="khead"><h2>Blocker test</h2><span class="faint" id="blkinfo"></span><span class="spacer"></span><button id="blkClose" class="ghost">Close</button></div>
+  <div id="blklist" class="blklist"></div>
+</dialog>
+<dialog id="metadlg">
+  <div class="khead"><h2>Search engines</h2><span class="spacer"></span><button id="metaClose" class="ghost">Close</button></div>
+  <div class="metagrid">
+    <section><h3>LangSearch <span class="tag ok">official API · key</span></h3>
+      <ul>
+        <li>A web-search API (api.langsearch.com). Key in <code>keys.env</code> (LANGSEARCH_API_KEY).</li>
+        <li><b>Topic</b>: sent as one query, word for word (no splitting into sub-queries).</li>
+        <li><b>Only these domains</b>: sent as <code>includeDomains</code>; LangSearch filters inside its search; results are kept as returned. Sub-sites count (gov.in &rarr; ddnews.gov.in).</li>
+        <li><b>Since</b>: sent as an exact range <code>2026-10-01..today</code>. Tested: every result dated after the date.</li>
+        <li><b>Relevance score</b>: a second call, the LangSearch reranker, scores each result's title + snippet against the topic (0&ndash;1) and sorts best first.</li>
+        <li>Same request, same kind of answer: results can be traced to the saved <code>search_answer.json</code>.</li>
+      </ul></section>
+    <section><h3>Tavily <span class="tag ok">official API · key</span></h3>
+      <ul>
+        <li>A search API made for AI agents (api.tavily.com). Key in <code>keys.env</code> (TAVILY_API_KEY), free 1,000 searches a month.</li>
+        <li><b>Only these domains</b>: sent as <code>include_domains</code>, a hard filter inside Tavily.</li>
+        <li><b>Since</b>: sent as an exact <code>start_date</code> (published or last updated after it).</li>
+        <li><b>Relevance</b>: Tavily gives its own score 0&ndash;1 per result. With the LangSearch key set too, the LangSearch reranker scores the same results, so both are shown side by side.</li>
+        <li>Max 20 results per search.</li>
+      </ul></section>
+    <section><h3>Metasearch (10 engines) <span class="tag warn">free · no key · unofficial</span></h3>
+      <ul>
+        <li>The Python library <b>ddgs</b> (formerly <code>duckduckgo_search</code>, v9). It has no API key because it uses no API: it <b>reads the public results pages</b> of search engines, like a scraper.</li>
+        <li><b>Engines</b>: Bing, Brave, DuckDuckGo, Google, Mojeek, Startpage, Yahoo, Yandex, Wikipedia, Grokipedia. Each run tries them in a <b>random order</b> and returns whichever answers, so the same topic can come from a different engine each time.</li>
+        <li><b>Only these domains</b>: added to the query as <code>(site:gov.in OR site:rbi.org.in)</code>; the engine has to understand it. The pipeline keeps every result the engine returns (no second check).</li>
+        <li><b>Since</b>: only <b>past day / week / month / year</b>. Your date is rounded up (20 days ago &rarr; past month). <b>More than a year back: no date filter at all</b> (results from any year). No exact ranges.</li>
+        <li><b>No relevance score</b> unless the LangSearch key is set (the reranker can still score these results).</li>
+      </ul></section>
+  </div>
+  <p class="faint" style="margin:0">Why not real DuckDuckGo with exact dates? DuckDuckGo has no web-search API, and its website blocks automated searches. Use LangSearch for exact dates.</p>
+</dialog>
+<dialog id="logdlg">
+  <div class="khead"><h2>Site logins</h2><span class="spacer"></span><button id="logClose" class="ghost">Close</button></div>
+  <p class="faint" id="logStore" style="margin:0"></p>
+  <div id="loglist" class="loglist"></div>
+  <form id="logForm" class="logform" autocomplete="off">
+    <input id="lg_site" placeholder="site, e.g. portal.example.gov.in" autocomplete="off" spellcheck="false">
+    <input id="lg_user" placeholder="username" autocomplete="off" spellcheck="false">
+    <input id="lg_pass" type="password" placeholder="password" autocomplete="new-password">
+    <button type="submit" class="primary">Save</button>
+  </form>
+  <p class="note" id="logMsg" style="margin:0"></p>
+</dialog>
+<dialog id="rankdlg">
+  <div class="khead"><h2>Ranking</h2><button id="rankInfoBtn" class="ibtn" title="What the scores mean">i</button><span class="faint" id="rankinfo"></span><span class="spacer"></span><button id="rankClose" class="ghost">Close</button></div>
+  <div id="ladder" class="ladder"></div>
+  <div class="rkey"><span><b>Relevance score</b> 0&ndash;1 from the search</span><span><b>Authority</b> 0&ndash;7 who runs the site</span><span><b>E-A-T</b> 0&ndash;7 = (Authority + Expertise + Trust) &divide; 3</span><span class="faint">Click a row for its calculation &middot; <b>i</b> for how each score is made</span></div>
+  <div id="ranklist" class="ranklist"></div>
+</dialog>
+<dialog id="cmpdlg">
+  <div class="khead"><h2>Search compare</h2><button id="cmpInfoBtn" class="ibtn" title="How the comparison works">i</button><span class="faint" id="cmpinfo">Jina vs Tavily on the same topics</span><span class="spacer"></span><button id="cmpClose" class="ghost">Close</button></div>
+  <div class="cmpinfo hidden" id="cmpHow">
+    <b>How it works.</b> Each topic is searched by both engines (10 results each). Each engine gives a relevance score 0&ndash;1 from its own side:
+    <b>Tavily</b> scores the links it returns (and sorts them by it). <b>Jina Reranker</b> scores any link's title + snippet against the topic, so it scores
+    <b>both</b> lists: that is the cross-rating. Tavily has no API to score links it did not find, so it cannot rate Jina's links.
+    <b>Agreement</b>: on Tavily's links, whether both scores put them in the same order (Spearman: 1 = same order, 0 = unrelated, &minus;1 = opposite).
+    Needs JINA_API_KEY and TAVILY_API_KEY in keys.env. Saved in <code>output/_relevance_compare/</code> (JSON + CSV).
+  </div>
+  <div class="cmprow"><textarea id="cmpTopics" rows="3" placeholder="One topic per line, 2 to 3 topics (max 5)"></textarea><button id="cmpRun">Compare</button></div>
+  <div class="faint" id="cmpMsg"></div>
+  <div id="cmpOut" class="cmpout"></div>
+</dialog>
+<dialog id="rankinfodlg">
+  <div class="khead"><h2>How the scores are made</h2><span class="spacer"></span><button id="riClose" class="ghost">Close</button></div>
+  <div class="ricols">
+    <section><h3>Authority 0&ndash;7 &mdash; who stands behind the site</h3>
+      <div class="formula"><div><b>1. The address.</b> Its ending decides: gov.in, nic.in, .gov, .int &rarr; 7 Official; ac.in, .edu &rarr; 6 Scholarly;
+        plus lists of known sites (journals, news, blogs, forums, official social accounts). New sites with these endings are covered automatically.</div>
+        <div><b>2. Else the page.</b> <span id="riHow"></span></div>
+        <div><b>3. Else 1</b>: on no list, nothing on the page says who runs it (unknown is kept apart from 0, which means rated unreliable).</div></div>
+      <div class="riscroll"><table class="rinfo"><thead><tr><th>Score</th><th>Category</th><th>What it means</th></tr></thead><tbody id="riAuth"></tbody></table></div>
+      </section>
+    <section><h3>E-A-T 0&ndash;7 &mdash; Authority, Expertise, Trust</h3>
+      <div class="formula"><div><b>E-A-T</b> = (Authority + Expertise + Trust) &divide; 3, each part 0&ndash;7, so E-A-T is 0&ndash;7 too</div>
+        <div><b>Authority</b> = the score on the left (who stands behind the site)</div>
+        <div><b>Expertise</b> = 7 &times; checks passed &divide; checks counted <span class="faint">(named author, issuing body, credentials, references)</span></div>
+        <div><b>Trust</b> = 7 &times; checks passed &divide; checks counted <span class="faint">(HTTPS, contact details, site policies, a date)</span></div>
+        <div class="faint">Example: a ministry page, Authority 7; Expertise 2 of 4 checks = 3.5; Trust 4 of 4 = 7 &rarr; E-A-T = (7 + 3.5 + 7) &divide; 3 = <b>5.8 / 7</b>.</div>
+        <div class="faint">Authority says who runs the site; Expertise and Trust say what this page itself shows. Experience (the first E of Google's E-E-A-T) is left out: a page cannot show it.</div></div>
+      <p class="faint"><b>always</b> = counted whether found or not. &nbsp;<b>if found</b> = counted only when the page has it, so it can only raise the score
+        (a government page often names no author and cites no one: it is the source, and that is not held against it).</p>
+      <div class="riscroll"><table class="rinfo prof"><thead id="riEatHead"></thead><tbody id="riEat"></tbody></table></div></section>
+  </div>
+</dialog>
+<dialog id="cleandlg">
+  <div class="khead"><h2>Clean text</h2><span class="faint" id="cleaninfo"></span><span class="spacer"></span>
+    <a id="cleanjl" class="link" download>corpus.jsonl</a><button id="cleanClose" class="ghost">Close</button></div>
+  <div class="cleanwrap"><div id="cleanlist" class="cleanlist"></div>
+    <div class="cleancols"><div><div class="colhead">By rules <span class="faint" id="cwp"></span></div><pre id="cplain"></pre></div>
+      <div><div class="colhead">By Gemini <span class="faint" id="cwg"></span></div><pre id="cgem"></pre></div></div></div>
+</dialog>
+<dialog id="pardlg">
+  <div class="phead"><h2>Links at the same time</h2><button type="button" class="x" id="parClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <p class="psub">Each one opens its own browser (~300–500 MB). Links on one site still run in order.</p>
+  <div class="prow">
+    <span class="plabel">Links at once</span>
+    <div class="stepper" title="Scroll or use the arrow keys"><button type="button" id="parMinus">−</button><button type="button" class="parnum" id="parNum">1</button><button type="button" id="parPlus">+</button></div>
+  </div>
+  <div class="pmem">
+    <div class="memtop"><span>Memory</span><span id="memTop"></span></div>
+    <div class="membar"><div class="memused" id="memUsed"></div><div class="memneed" id="memNeed"></div></div>
+    <div class="memleg"><span><i class="k used"></i>In use <b id="memUsedT"></b></span><span><i class="k need"></i>Extra <b id="memNeedT"></b></span><span><i class="k free"></i>Free after <b id="memFreeT"></b></span></div>
+  </div>
+  <div class="pmsg" id="parMsg"></div>
+  <div class="pfoot"><button type="button" class="primary sm" id="parDone">Done</button></div>
+</dialog>
+<main>
+<!-- ============ NEW RUN ============ -->
+<section class="view" id="view-new">
+  <div class="flow">
+    <section class="card">
+      <div class="khead"><span class="step">01</span><h2>What to scrape</h2></div>
+      <div class="seg" id="modeTabs">
+        <button data-mode="topic" class="on">Topic</button>
+        <button data-mode="urls">Web addresses</button>
+        <button data-mode="pdf">PDF of links</button>
+      </div>
+      <div class="pane" data-pane="topic">
+        <label>Topic to search</label>
+        <input id="topic" placeholder="e.g. NITI Aayog reports on electric mobility">
+        <div class="chips" id="topicChips">
+          <button type="button">NITI Aayog electric mobility</button>
+          <button type="button">RBI monetary policy</button>
+          <button type="button">MoSPI GDP estimates</button>
+        </div>
+        <label>Only these domains <span class="opt">optional</span></label>
+        <details class="multi" id="sitesBox"><summary id="sitesSum">Any domain</summary>
+          <div class="mlist">
+            <label class="chk"><input type="checkbox" value="gov.in"> gov.in <span class="opt">Indian government</span></label>
+            <label class="chk"><input type="checkbox" value="nic.in"> nic.in <span class="opt">NIC-hosted</span></label>
+            <label class="chk"><input type="checkbox" value="niti.gov.in"> niti.gov.in</label>
+            <label class="chk"><input type="checkbox" value="rbi.org.in"> rbi.org.in</label>
+            <label class="chk"><input type="checkbox" value="mospi.gov.in"> mospi.gov.in</label>
+            <label class="chk"><input type="checkbox" value="icmr.gov.in"> icmr.gov.in</label>
+            <label class="chk"><input type="checkbox" value="ac.in"> ac.in <span class="opt">universities</span></label>
+            <label class="chk"><input type="checkbox" value="wikipedia.org"> wikipedia.org</label>
+            <label class="chk"><input type="checkbox" value="worldbank.org"> worldbank.org</label>
+            <label class="chk"><input type="checkbox" value="who.int"> who.int</label>
+            <input id="sitesOther" placeholder="other, comma separated: example.org">
+          </div></details>
+        <div class="note">Search only returns pages on the ticked domains; a domain also matches its subdomains (gov.in covers niti.gov.in).</div>
+        <div class="row2">
+          <div><label>Since <span class="opt">optional</span></label><input id="since" type="date"></div>
+          <div><label>Results <span class="opt">links to take</span></label><input id="count" type="number" min="1" max="50" placeholder="10"></div>
+        </div>
+        <div><label class="lblrow">Search engine <button type="button" class="ibtn sm" id="metaInfo" title="About the search engines">i</button></label>
+            <select id="search_engine"><option value="auto">Auto · LangSearch, else Tavily, else Metasearch</option><option value="langsearch">LangSearch (API, key)</option><option value="tavily">Tavily (API for AI agents, key)</option><option value="jina">Jina (search + reranker, key)</option><option value="both">Both · Jina + Tavily, cross-scored</option><option value="ddg">Metasearch (10 engines, free, unofficial)</option></select></div>
+      </div>
+      <div class="pane hidden" data-pane="urls">
+        <label>Web addresses <span class="opt">one per line</span></label>
+        <div class="chips" id="urlChips">
+          <button type="button" data-urls="https://www.niti.gov.in/">NITI Aayog</button>
+          <button type="button" data-urls="https://en.wikipedia.org/wiki/Economy_of_India">Wikipedia</button>
+          <button type="button" data-urls="https://www.rbi.org.in/">RBI</button>
+          <button type="button" data-urls="https://www.mospi.gov.in/">MoSPI</button>
+          <button type="button" class="check" data-urls="https://www.niti.gov.in/ https://the-internet.herokuapp.com/login https://www.scrapingcourse.com/cloudflare-challenge" title="One site per engine: NITI (Crawl4AI), a login test page (Playwright), a Cloudflare test page (Scrapling)">Engine check · all 3</button>
+          <button type="button" class="check" id="signCheck" data-urls="" title="Our own test site: 2 logins, 2 CAPTCHAs, a cookie wall. Turns on Let me sign in: a window opens for each, one at a time, and you sign in / solve them yourself.">Sign-in check · 5</button>
+          <button type="button" class="check" data-urls="https://www.youtube.com/" data-search="python tutorial" data-types=".mp4 .mov .webm .mkv" title="Playwright types 'python tutorial' into YouTube's search box (no sign-in), video file types on">Search check · YouTube</button>
+          <button type="button" class="check" id="blkSites" data-urls="BLOCKER_SITES" title="Real sites, one for each kind of blocker">Blocker sites</button>
+          <button type="button" id="blkBtn" class="runcheck" title="Checks every address in the box (robots.txt, bot protection, Cloudflare, CAPTCHA, login, cookie banner, region, JavaScript, scroll, iframes, download buttons) and says which engine gets through. Nothing is scraped.">&#9654; Blocker test</button>
+        </div>
+        <div class="note" id="blkMsg" hidden></div>
+        <textarea id="urls" rows="6" placeholder="https://www.niti.gov.in/&#10;https://en.wikipedia.org/wiki/Economics"></textarea>
+      </div>
+      <div class="pane hidden" data-pane="pdf">
+        <label>A PDF that lists links</label>
+        <label class="drop" id="drop"><input type="file" id="pdffile" accept="application/pdf,.pdf" hidden>
+          <svg class="ic big" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          <span id="dropText"><b>Choose a PDF</b> or drop it here</span></label>
+      </div>
+    </section>
+
+    <div class="flowarrow" aria-hidden="true">
+      <svg viewBox="0 0 60 24"><line class="dash" x1="2" y1="12" x2="50" y2="12"/><path d="M44 5l8 7-8 7"/></svg>
+    </div>
+
+    <section class="card">
+      <div class="khead"><span class="step">02</span><h2>How to scrape</h2>
+        <button type="button" class="gear" id="gear" title="Engine settings"><svg class="ic"><use href="#i-gear"/></svg></button></div>
+      <label>Page engine</label>
+      <select id="page_engine">
+        <option value="auto">Auto · classifier picks per site</option>
+        <option value="crawl4ai">Crawl4AI only</option>
+        <option value="playwright">Playwright only</option>
+        <option value="scrapling">Scrapling only</option>
+      </select>
+      <div class="row2">
+        <div><label>Crawl depth <span class="opt">blank = auto</span></label><input id="depth" type="number" min="0" max="10" placeholder="auto"></div>
+        <div><label>Files wanted <span class="opt">blank = no target</span></label><input id="want" type="number" min="0" placeholder="no target"></div>
+      </div>
+      <div class="note" id="depthHint"></div>
+      <div class="row2 wide1">
+        <div><label>File types to save</label>
+          <details class="multi" id="typesBox"><summary id="typesSum">Documents, Data</summary>
+            <div class="mlist" id="typesList"></div></details>
+          <input type="hidden" id="types" value=".pdf, .doc, .docx, .ppt, .pptx, .odt, .rtf, .txt, .csv, .xls, .xlsx, .ods, .json, .xml"></div>
+        <div><label>Max file size <span class="opt">MB</span></label><input id="max_file_mb" type="number" min="1" value="200" placeholder="200"></div>
+      </div>
+      <label>robots.txt</label>
+      <select id="robots">
+        <option value="ignore_disallow">Read it, ignore Disallow</option>
+        <option value="respect" selected>Respect it fully</option>
+        <option value="pick">Let me pick the rules</option>
+        <option value="off">Don&#39;t read it</option>
+      </select>
+      <div class="note" id="robotsHint"></div>
+      <div class="rules hidden" id="rulesBox"><div class="faint">loading robots.txt…</div></div>
+      <div class="row3">
+        <div><label>Max pages <span class="opt">per link</span></label><input id="max_pages" type="number" min="1" placeholder="160"></div>
+        <div><label>Time limit <span class="opt">min / link</span></label><input id="max_minutes" type="number" min="1" placeholder="10"></div>
+        <div><label title="For pages that load more as you scroll (feeds, result lists). Stops early when nothing new loads.">Auto-scroll <span class="opt">0 = off</span></label><input id="scroll" type="number" min="0" max="100" placeholder="10"></div>
+      </div>
+      <div class="note">Cookie banners, proxy and user agent are in <button type="button" class="link inline" id="gearGeneral">Engine settings &rsaquo; General</button></div>
+      <div class="actions">
+        <span id="msg" class="msg"></span>
+        <button id="run" class="primary"><svg class="ic" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20" fill="currentColor"/></svg> Run</button>
+      </div>
+    </section>
+  </div>
+
+</section>
+
+<!-- ============ LIVE RUN ============ -->
+<section class="view hidden" id="view-live">
+  <div class="empty" id="liveEmpty">No run open. Start one in <a href="#new" data-go="new">New run</a> or open one from <a href="#history" data-go="history">History</a>.</div>
+  <section class="card hidden" id="live">
+    <div class="khead"><h2>Live <span class="faint" id="elapsed"></span></h2><span class="spacer"></span>
+      <button id="stop" class="ghost hidden">Stop</button>
+      <button id="rankbtn" class="link">Ranking</button>
+      <button id="cleanbtn" class="link">Clean text</button>
+      <button id="cmpbtn" class="link">Search compare</button>
+      <button id="openfolder" class="link">Open folder</button>
+</div>
+    <div class="cmd" id="cmd"></div>
+    <div class="livegrid">
+      <div><div class="colhead">Links</div><div id="linkcards" class="linkcards"></div></div>
+      <div><div class="colhead">Log</div><pre id="log"></pre></div>
+    </div>
+  </section>
+  <section class="card hidden" id="results">
+    <div class="khead"><h2>Output</h2></div>
+    <div class="stats" id="stats"></div>
+    <div class="outhead">Files produced <span class="faint" id="filecount"></span></div>
+    <div class="filebrowser">
+      <div class="filelist" id="filelist"></div>
+      <div class="preview" id="preview"><div class="phint">Select a file to preview</div></div>
+    </div>
+  </section>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section class="view hidden" id="view-history">
+  <div class="khead"><h2>History</h2><span class="faint" id="histsum"></span><span class="spacer"></span><button id="histrefresh" class="link">Refresh</button></div>
+  <div id="histlist" class="histlist"><div class="faint">loading…</div></div>
+</section>
+</main>
+
+<!-- engine settings popup -->
+<dialog id="engdlg">
+  <div class="dhead2"><b>Engine settings</b><span class="faint">defaults work on most sites</span><span class="spacer"></span>
+    <button class="x" id="engclose" title="close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="seg" id="engTabs">
+    <button data-eng="general" class="on">General</button><button data-eng="crawl4ai">Crawl4AI</button><button data-eng="playwright">Playwright</button><button data-eng="scrapling">Scrapling</button>
+  </div>
+  <div class="engbody">
+  <div class="eng-set" data-set="general">
+    <div class="faint role">For every engine</div>
+    <label>Cookie banners</label>
+    <select id="cookies">
+      <option value="necessary">Accept necessary only (else accept all)</option>
+      <option value="reject">Reject (never accept)</option>
+      <option value="accept">Accept all</option>
+      <option value="off">Leave them</option>
+    </select>
+    <div class="note" id="cookieHint"></div>
+    <div class="lblrow"><label>Browser explorer <span class="opt">clicks buttons, menus, cards, Download</span></label><button type="button" class="ibtn sm" data-tip="explTip" title="What it does">i</button></div>
+    <select id="explorer"><option value="auto">Auto · sites drawn in the browser</option><option value="always">Always · every site</option><option value="off">Off · follow links only</option></select>
+    <div class="note tip hidden" id="explTip">The crawlers (Crawl4AI, Scrapling) only follow links. The Browser explorer also clicks, on any site:
+      it opens each menu in the header one by one and takes what it shows, clicks every button and card that is not a link (found from the page itself:
+      buttons, things marked clickable, things with the hand cursor) to see where it leads, turns listing pages, and presses Download / Export (a zip: the files inside that match the file types are kept).
+      It <b>never clicks</b> anything that changes data or the account: delete, remove, submit, send, buy, pay, like, bookmark, follow, upload, logout, and the skip words.
+      <b>Auto</b> uses it for sites drawn in the browser (every address returns the same app page, like iudx.io). <b>Always</b> uses it everywhere: slower, about 3 s per click.</div>
+    <div class="lblrow"><label class="chk"><input type="checkbox" id="priority_on"><span>Priority links <span class=opt>off by default</span></span></label><button type="button" class="ibtn sm" data-tip="prioTip" title="What it does">i</button></div>
+    <div class="note tip hidden" id="prioTip">Opens the most useful pages of a site first, so they are reached before the page limit or time limit runs out.
+      Each link gets a score from its address and its text: <b>+3</b> for each of these words: dataset, datasets, data, catalog, catalogue, download, resources, files, reports, publications, documents, models, use cases, statistics, api;
+      <b>&minus;2</b> for FAQ, contact, about, careers, team, privacy, terms, news, blog, login, help. Highest score first.
+      Menu items that are buttons, not links (iudx.io Assets &rsaquo; Datasets), are clicked once on the start page to learn their address.
+      The log lists every link on the start page with <code>*</code> = priority; the scores are in <code>pages/&lt;link&gt;/links_found.json</code>.</div>
+    <div class="lblrow"><label class="chk"><input type="checkbox" id="captcha_on"><span>CAPTCHA window <span class=opt>off by default</span></span></label><button type="button" class="ibtn sm" data-tip="capTip" title="What it does">i</button></div>
+    <div class="note tip hidden" id="capTip">When a page shows a CAPTCHA (an image or "I'm not a robot" puzzle), a browser window opens and <b>you</b> solve it; the pipeline never solves it.
+      The session is saved and Crawl4AI continues behind it. <b>Off</b>: the page is skipped (the link's result says so), and the run goes on without waiting for you.
+      Browser checks that pass by themselves (AWS, Cloudflare) do not need this.</div>
+    <div class="lblrow"><label class="chk"><input type="checkbox" id="skip_on" checked><span>Skip pages <span class=opt>never opened</span></span></label><button type="button" class="ibtn sm" data-tip="skipTip" title="What it does">i</button></div>
+    <div class="note tip hidden" id="skipTip">Pages with these words are never opened, by any engine. A word matches the <b>last part of the address</b>
+      (<code>/contact-us</code>, <code>/privacy-page</code>, <code>/about-iudx</code>) or the <b>whole link text</b> (a link reading &ldquo;FAQ&rdquo;).
+      A word inside a longer address does not match: <code>/data/about-x/report.pdf</code> is opened. The page's content is not read for this.
+      Logout is always skipped (it would end the sign-in). Login and sign-up pages are opened: the pipeline signs in there.
+      The log marks skipped links with <code>-</code>. Edit the list below; empty the box or untick to open everything.</div>
+    <textarea id="skip" rows="3" spellcheck="false">about, about us, contact, contact us, faq, faqs, sitemap, privacy, privacy policy, terms, terms of service, terms of use, terms and conditions, disclaimer, cookie policy, accessibility, careers, jobs, press, leadership, team, our team, feedback, help, logout</textarea>
+    <label>Proxy <span class="opt">optional</span></label>
+    <input id="proxy" placeholder="http://user:pass@host:port  or  socks5://host:port" autocomplete="off" spellcheck="false">
+    <div class="note">Every request, page and browser goes through it. The password is never shown or saved.</div>
+    <label>User agent</label>
+    <select id="ua"><option value="pipeline">ScrapingPipeline (default, says what it is)</option><option value="browser">Chrome</option></select>
+  </div>
+  <div class="eng-set hidden" data-set="crawl4ai">
+    <div class="faint role">Most pages · crawls the site and writes Markdown</div>
+    <label class="chk"><input type="checkbox" id="browser_first" checked><span>Browser first <span class=opt>open pages in the browser, skip the plain request</span></span></label>
+    <label class="chk"><input type="checkbox" id="stealth" checked><span>Stealth <span class=opt>hide automation signs</span></span></label>
+    <label class="chk"><input type="checkbox" id="c4a_headless" checked><span>Headless <span class=opt>no browser window</span></span></label>
+    <label class="chk"><input type="checkbox" id="engine_gemini" checked><span>Gemini structuring <span class=opt>adds .gemini.json; the .md stays</span></span></label>
+    <label>Gemini model</label><select id="model"><option value="">loading…</option></select>
+  </div>
+  <div class="eng-set hidden" data-set="playwright">
+    <div class="faint role">Logins and search boxes · then hands the pages to Crawl4AI</div>
+    <div class="chkrow"><label class="chk"><input type="checkbox" id="pw_headless" checked><span>Headless <span class=opt>no browser window</span></span></label>
+    <label class="chk"><input type="checkbox" id="pw_actions" checked><span>Page actions <span class=opt>click Load more, scroll</span></span></label></div>
+    <label>Wait until</label><select id="pw_wait"><option value="domcontentloaded">HTML loaded (default, fast)</option><option value="load">Everything loaded</option><option value="networkidle">Network quiet (slow JS sites)</option></select>
+    <label class="chk"><input type="checkbox" id="pw_search_on"><span>Search words <span class=opt>typed into each site's own search box</span></span></label>
+    <input id="pw_search" placeholder="e.g. union budget 2025" autocomplete="off" disabled>
+    <div class="signhead">Logins</div>
+    <div class="signgrid">
+      <button type="button" class="tile" id="loginsBtn"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 3 3 3m-5 0 2 2"/></svg>
+        <b>Site logins</b><span>saved per site, encrypted</span><em id="loginsMsg"></em></button>
+      <button type="button" class="tile" id="signin"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 14.5l2 2 4-4"/></svg>
+        <b>Sign in now</b><span>open a site, sign in yourself</span><em id="signMsg"></em></button>
+      <label class="tile toggle"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+        <b>Let me sign in</b><span>during a run, a window opens on login pages and you sign in</span>
+        <span class="sw"><input type="checkbox" id="ask"><i></i></span></label>
+    </div>
+  </div>
+  <div class="eng-set hidden" data-set="scrapling">
+    <div class="faint role">Cloudflare-protected sites</div>
+    <label class="chk"><input type="checkbox" id="sc_cloudflare" checked><span>Solve Cloudflare <span class=opt>pass the "Just a moment" check</span></span></label>
+    <label class="chk"><input type="checkbox" id="sc_idle" checked><span>Wait for network quiet</span></label>
+    <label class="chk"><input type="checkbox" id="sc_headless" checked><span>Headless <span class=opt>no browser window</span></span></label>
+  </div>
+  </div>
+  <div class="dfoot"><button class="link" id="engreset">Reset to defaults</button><span class="spacer"></span><button class="primary sm" id="engdone">Done</button></div>
+</dialog>
+
+<dialog id="sgdlg">
+  <div class="khead"><h2>Sign in now</h2><span class="spacer"></span><button id="sgClose" class="ghost">Close</button></div>
+  <p class="faint" style="margin:0">A browser window opens on this address. Sign in yourself (solve any CAPTCHA too), then close the window. The login is kept for this site and every engine uses it.</p>
+  <form id="sgForm" class="sgform"><input id="sgUrl" placeholder="https://portal.example.gov.in/login" autocomplete="off" spellcheck="false"><button type="submit" class="primary">Open</button></form>
+  <p class="note" id="sgMsg" style="margin:0"></p>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
