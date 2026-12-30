@@ -44,18 +44,6 @@ cd app
 
 On Windows, use `..\envs\main\Scripts\python.exe`. Add `--help` to see all options.
 
-### ClinicalTrials.gov
-
-`clinical_trials.py` gets trial records from the official API, which is much faster than scraping the pages. Run it from `app` with the same Python:
-
-```bash
-python clinical_trials.py NCT04280705
-python clinical_trials.py --file trials.txt
-python clinical_trials.py --condition "diabetes" --max 500 --docs
-```
-
-`--docs` also downloads the PDFs attached to each trial.
-
 ## Output
 
 Each run of the scraper is saved in its own folder under `output/`:
@@ -66,15 +54,13 @@ pages/        raw HTML and Markdown
 links.csv     result for each address
 ```
 
-`clinical_trials.py` saves `trials.csv`, with text and JSON for each trial.
-
 ## Configuration
 
 API keys are optional and go in `keys.env`, which the setup creates. Do not commit this file. All settings are described in [RUN.md](RUN.md).
 
 ## Notes
 
-- robots.txt is followed by default. Some sites, including www.nih.gov, block automated access.
+- robots.txt is followed by default. Some sites block automated access.
 - Check a site's terms of use before scraping it.
 
 ---
